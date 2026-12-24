@@ -4,12 +4,9 @@
 #include "tusb.h"   // HID_KEY_* / MOUSE_BUTTON_*
 
 //--------------------------------------------------------------------
-// Hardware (Waveshare RP2350-USB-A)
-//   USB-A port: D+ = GP12, D- = GP13  (host mode requires removing R13)
-//   WS2812 RGB LED on GP16
+// Hardware pins and LED type come from the selected SDK board profile.
 //--------------------------------------------------------------------
-#define PIN_USB_HOST_DP        12
-#define PIN_WS2812             16
+#include "board_config.h"
 #define LED_BRIGHTNESS         32   // 0-255
 
 //--------------------------------------------------------------------

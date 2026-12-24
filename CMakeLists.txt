@@ -1,10 +1,12 @@
 cmake_minimum_required(VERSION 3.13)
 
 set(PICO_BOARD pico2 CACHE STRING "Board type")
+list(APPEND PICO_BOARD_HEADER_DIRS "${CMAKE_CURRENT_LIST_DIR}/boards")
+list(REMOVE_DUPLICATES PICO_BOARD_HEADER_DIRS)
 
 include(pico_sdk_import.cmake)
 
-# Pico-PIO-USB (USB-A host port, D+ = GP12 / D- = GP13 on RP2350-USB-A).
+# Pico-PIO-USB (USB-A host port; pins selected by the board profile).
 # Priority: -DPICO_PIO_USB_PATH=... > lib/Pico-PIO-USB > FetchContent from GitHub.
 if (NOT DEFINED PICO_PIO_USB_PATH)
     if (EXISTS ${CMAKE_CURRENT_LIST_DIR}/lib/Pico-PIO-USB/src/pio_usb.c)
@@ -25,7 +27,7 @@ if (NOT DEFINED PICO_PIO_USB_PATH)
 endif()
 message("Pico-PIO-USB: ${PICO_PIO_USB_PATH}")
 
-project(nxic_pico C CXX ASM)
+project(nxic_pico VERSION 1.1.0 LANGUAGES C CXX ASM)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 
@@ -36,6 +38,7 @@ nxic_enable_ncm_windows_compat()
 
 add_executable(nxic_pico
     src/main.c
+    src/status_led.c
     src/usb_descriptors.c
     src/procon.c
     src/hid_input.c
@@ -49,7 +52,11 @@ add_executable(nxic_pico
 
 target_include_directories(nxic_pico PRIVATE src)
 
-pico_generate_pio_header(nxic_pico ${CMAKE_CURRENT_LIST_DIR}/src/ws2812.pio)
+if(PICO_BOARD STREQUAL "picossci_usb_host")
+    target_link_libraries(nxic_pico hardware_pwm)
+else()
+    pico_generate_pio_header(nxic_pico ${CMAKE_CURRENT_LIST_DIR}/src/ws2812.pio)
+endif()
 
 target_link_libraries(nxic_pico
     pico_stdlib
@@ -64,4 +71,5 @@ target_link_libraries(nxic_pico
     tinyusb_pico_pio_usb
 )
 
+pico_set_program_version(nxic_pico "${PROJECT_VERSION}")
 pico_add_extra_outputs(nxic_pico)

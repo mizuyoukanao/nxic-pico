@@ -1,16 +1,21 @@
 # NXIC-pico
 
 USBコントローラー・キーボード・マウスの入力を混合して Nintendo Switch (初代) の Pro コントローラー入力に変換するファームウェアです。
-[NXIC](https://github.com/mizuyoukanao/NXIC) (Raspberry Pi 版) のキー配置を踏襲した、Waveshare **RP2350-USB-A** 向けの pico-sdk 実装です。
+[NXIC](https://github.com/mizuyoukanao/NXIC) (Raspberry Pi 版) のキー配置を踏襲した、Waveshare **RP2350-USB-A** と Switch Science **Picossci USBホスト（RP2040搭載）** 向けの pico-sdk 実装です。
 
 ```
-[Switch ドック] --USB-C--> [RP2350-USB-A] <--USB-A-- [USBハブ] <-- コントローラー / キーボード / マウス
+[Switch ドック] --USB-C--> [対応ボード] <--USB-A-- [USBハブ] <-- コントローラー / キーボード / マウス
                 (プロコンとして認識)       (PIO-USB ホスト)
 ```
 
 - ネイティブUSB (USB-C側): TinyUSB デバイススタックで Pro コントローラー (VID 057E / PID 2009) をエミュレート
-- USB-Aポート (GP12=D+ / GP13=D-): [Pico-PIO-USB](https://github.com/sekigon-gonnoc/Pico-PIO-USB) + TinyUSB ホストスタック。ハブ経由で複数のキーボード・マウスを同時接続可能
+- USB-Aポート: [Pico-PIO-USB](https://github.com/sekigon-gonnoc/Pico-PIO-USB) + TinyUSB ホストスタック。ハブ経由で複数のキーボード・マウスを同時接続可能
 - プロコンプロトコル ([dekuNukem/Nintendo_Switch_Reverse_Engineering](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering) 参照) のハンドシェイク・サブコマンド応答・SPIフラッシュ(キャリブレーション)読み出しを実装
+
+| 基板 | `PICO_BOARD` | USB-A D+ / D- | ステータスLED |
+|---|---|---|---|
+| Waveshare RP2350-USB-A | `pico2`（既定） | GP12 / GP13 | GP16 RGB、PIO2 |
+| [Picossci USBホスト / SSCI-091589](https://www.switch-science.com/products/9158) | `picossci_usb_host` | GP0 / GP1 | GP25 単色、LOW点灯、PWM輝度調整 |
 
 ## コントローラーとキーボード・マウスの混合入力
 
@@ -39,8 +44,21 @@ Switch 2のC/GL/GR、Joy-ConのSL/SR、Joy-Con 2のマウスセンサーは転�
 **RP2350-USB-A の USB-A ポートをホストとして使うには R13 (基板の6番ピン近くにある D+ の 1.5kΩ プルアップ抵抗) を取り外すか、電源投入前にあらかじめUSB-A ポートに対象デバイスを接続しておく必要があります。**
 上記を満たさないとキーボード・マウスが正しく認識されません。
 
+**Picossciでは上記の抵抗取り外しは不要です。** PicossciのR13はUSB信号線の直列抵抗なので、取り外さないでください。USB-AのD+/D-にはホスト用15kΩプルダウンが実装済みで、VBUSは基板の5V電源からヒューズを介して供給されます。GPIOでVBUSをONにする操作はありません ([メーカー回路図](https://doc.switch-science.com/media/files/cc9cc01b-e0cc-4475-b739-a2e07118ad1f.pdf))。
+
 - 電源は Switch ドックの USB から供給されます。消費電力の大きいデバイスを繋ぐ場合はセルフパワーのハブを使ってください。
 - Switch 本体の「設定 → コントローラーとセンサー → Proコントローラーの有線通信」を ON にしてください。
+
+## ファームウェアのダウンロード
+
+[最新リリース](https://github.com/mizuyoukanao/nxic-pico/releases/latest) の Assets から、お使いの基板に合う UF2 を1つ選んでください。
+
+| 基板 | ファイル名に含まれる文字列 | BOOTSEL時のドライブ |
+|---|---|---|
+| Waveshare RP2350-USB-A | `waveshare-rp2350-usb-a` | `RP2350` |
+| Picossci USBホスト | `picossci-usb-host-rp2040` | `RPI-RP2` |
+
+BOOTSELボタンを押しながらUSB-CでPCに接続し、表示されたドライブにUF2をコピーします。両基板とも、混合入力とCtrl+Alt+WによるWeb設定の操作は共通です。実機動作は検証待ちです。
 
 ## ビルド
 
@@ -55,9 +73,20 @@ cmake .. -G Ninja -DPICO_SDK_PATH=<pico-sdkのパス>
 ninja
 ```
 
-VS Code の Raspberry Pi Pico 拡張でもそのまま開けます (ボードは `pico2` / RP2350)。
+### Picossci USBホスト用ビルド
 
-書き込みは BOOTSEL ボタンを押しながら USB-C を PC に接続し、`build/nxic_pico.uf2` をドラッグ&ドロップしてください。
+基板ごとに別のビルドディレクトリーを使ってください。既存のRP2350用ディレクトリー内で`PICO_BOARD`だけを変更すると、以前のCPU設定が残ることがあります。
+
+```sh
+cmake -S . -B build/picossci -G Ninja -DPICO_BOARD=picossci_usb_host -DPICO_SDK_PATH=<pico-sdkのパス>
+cmake --build build/picossci
+```
+
+Picossci用UF2は **`build/picossci/nxic_pico.uf2`** です。RP2040、2MiBフラッシュ、GP0/GP1のUSBホスト、GP25の単色LEDを選択します。ボード定義はリポジトリの`boards/`に同梱しているので、SDK側の編集は不要です。GP0/GP1をUSB専用にするため、デフォルトUARTは設定しません。
+
+VS Code の Raspberry Pi Pico 拡張を使う場合も、Waveshareは`pico2`、Picossciは上記のCMake設定を使ってください。
+
+自分でビルドした場合は、Waveshare用の `build/nxic_pico.uf2` または Picossci用の `build/picossci/nxic_pico.uf2` を上記と同じ手順で書き込んでください。
 
 ## キー配置 (NXIC 準拠)
 
@@ -152,6 +181,7 @@ GP2040-CE の Web コンフィグと同様に、USB NCM ネットワークデバ
 ### 設定モードの LED 診断
 
 設定モード中の LED はどこまで通信が進んだかを示します:
+以下の色表示はWaveshareのRGB LED用です。Picossciは単色LEDのため色で進行状況を区別できません。PCのIP取得状態とHTTPアクセスで確認してください。
 
 | 色 | 状態 |
 |---|---|
@@ -168,10 +198,14 @@ GP2040-CE の Web コンフィグと同様に、USB NCM ネットワークデバ
 - システムプロキシを使っている環境では 192.168.7.1 がプロキシ経由になって開けないことがあります。プロキシ例外に追加するか、`curl http://192.168.7.1/api/config` で確認してください。
 - 修正前はIP未取得の端末からの `0.0.0.0:68 → 255.255.255.255:67` をlwIPが破棄していました。サーバーポート67での受信を許可し、長いDHCP要求・PADオプション・更新・別サーバー選択も処理するよう修正しています。インターネット経路へ影響しないよう、このリンクではゲートウェイ・DNSを配布しません。
 
-## LED (GP16 の WS2812 RGB)
+## LED
+
+Waveshare（GP16のWS2812 RGB）:
 
 - 青点滅: Switch とのハンドシェイク待ち
 - 緑点灯: 動作中・姿勢追従モード (既定)
 - 黄点灯: 動作中・加速度水平固定モード (デバッグ)
 - 赤点灯: 動作中・加速度ゼロモード (デバッグ, NXIC互換)
 - 紫点灯: Web 設定モード
+
+Picossci（GP25の単色LED）では、接続待ちは点滅、動作中・Web設定中は点灯します。色によるIMUデバッグモードやDHCP段階の区別はありません。Web設定のLED輝度はPWMへ反映し、0で消灯します。

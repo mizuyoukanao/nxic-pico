@@ -1,12 +1,10 @@
 // NXIC-pico: USB gamepad + keyboard/mouse -> Switch Pro Controller converter
-// for the Waveshare RP2350-USB-A.
+// for Waveshare RP2350-USB-A and Switch Science Picossci USB Host.
 //
 //   core0: TinyUSB device stack on the native USB (USB-C) -> Switch dock
-//   core1: TinyUSB host stack on Pico-PIO-USB GP12/GP13 (USB-A) -> hub + kbd/mouse
+//   core1: TinyUSB host stack on PIO-USB (board-specific pins) -> USB-A hub
 
 #include "hardware/clocks.h"
-#include "hardware/gpio.h"
-#include "hardware/pio.h"
 #include "hardware/watchdog.h"
 #include "pico/multicore.h"
 #include "pico/stdlib.h"
@@ -20,7 +18,7 @@
 #include "mapping.h"
 #include "procon.h"
 #include "settings.h"
-#include "ws2812.pio.h"
+#include "status_led.h"
 
 // Watchdog scratch magic that requests web config mode after reboot
 #define CONFIG_MODE_MAGIC 0x4E434647u // 'NCFG'
@@ -29,33 +27,14 @@ static void core1_main(void) {
     sleep_ms(10);
 
     pio_usb_configuration_t pio_cfg = PIO_USB_DEFAULT_CONFIG;
-    pio_cfg.pin_dp = PIN_USB_HOST_DP; // D+ = GP12, D- = GP13
+    pio_cfg.pin_dp = PIN_USB_HOST_DP;
+    pio_cfg.pinout = PIO_USB_PINOUT_DPDM; // D- = D+ + 1 on both boards
     tuh_configure(BOARD_TUH_RHPORT, TUH_CFGID_RPI_PIO_USB_CONFIGURATION, &pio_cfg);
     tuh_init(BOARD_TUH_RHPORT);
 
     for (;;) {
         tuh_task();
         hid_input_task();
-    }
-}
-
-// WS2812 RGB LED on GP16, driven by PIO2 (PIO-USB occupies PIO0/PIO1)
-#define WS2812_PIO pio2
-static uint ws2812_sm;
-
-static void ws2812_init(void) {
-    uint offset = pio_add_program(WS2812_PIO, &ws2812_program);
-    ws2812_sm = pio_claim_unused_sm(WS2812_PIO, true);
-    ws2812_program_init(WS2812_PIO, ws2812_sm, offset, PIN_WS2812, 800000.0f, false);
-}
-
-void led_set_rgb(uint8_t r, uint8_t g, uint8_t b) {
-    static uint32_t last_color = 0xFFFFFFFF;
-    // The RP2350-USB-A's LED takes RGB byte order (not the usual WS2812 GRB)
-    uint32_t color = ((uint32_t)r << 16) | ((uint32_t)g << 8) | b;
-    if (color != last_color) {
-        last_color = color;
-        pio_sm_put_blocking(WS2812_PIO, ws2812_sm, color << 8u);
     }
 }
 
@@ -93,7 +72,7 @@ int main(void) {
     set_sys_clock_khz(120000, true);
 
     settings_init();
-    ws2812_init();
+    status_led_init();
 
     if (watchdog_hw->scratch[2] == CONFIG_MODE_MAGIC) {
         watchdog_hw->scratch[2] = 0;

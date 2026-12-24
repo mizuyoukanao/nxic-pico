@@ -1,5 +1,21 @@
 # DHCP・混合入力の検証 (2026-10-17)
 
+## Picossci USBホスト対応 (2026-11-12)
+
+- [メーカー製品ページ](https://www.switch-science.com/products/9158) と [回路図](https://doc.switch-science.com/media/files/cc9cc01b-e0cc-4475-b739-a2e07118ad1f.pdf) でRP2040、2MiB W25Q16JV、12MHz発振器、USB-AのD+=GP0 / D-=GP1、GP25のLOW点灯LEDを確認。
+- `boards/picossci_usb_host.h` を同梱し、`-DPICO_BOARD=picossci_usb_host` でSDKのRP2040プラットフォームを選択。既定の`pico2`は従来のWaveshare向け。
+- USBホストのピン定義をボード別に分離。単色LEDはPIOを使わずPWMで駆動し、RP2040に存在しないPIO2は参照しない。起動時と輝度0の完全消灯、RGB各色から単色輝度への変換をホストテストで確認。
+- 5V電源スイッチはGPIO接続ではなくUSB-C VBUSで切り替わる回路。USB-A VBUSは基板5Vからヒューズ経由で供給されるため、ソフトウェアによるVBUS制御は追加していない。
+- Picossci用RP2040ビルドと既存Waveshare用RP2350ビルドが成功（SDK 2.2.0 / GCC 14.2.1）。Picossci用成果物は `build/picossci/nxic_pico.uf2`。
+- 既存5件とPicossci LEDテストを合わせてCTest **6/6成功**。
+
+```powershell
+cmake -S . -B build/picossci -G Ninja -DPICO_BOARD=picossci_usb_host -DPICO_SDK_PATH=C:/Users/mizu/.pico-sdk/sdk/2.2.0 -DPICO_TOOLCHAIN_PATH=C:/Users/mizu/.pico-sdk/toolchain/14_2_Rel1
+cmake --build build/picossci
+```
+
+実機書き込み、USB-Aの給電・ハブ越しHID入力、Switch認識、LED、PCでのNCM/DHCP/HTTPは未検証。PicossciのR13はUSBデータ線の直列抵抗なので取り外さないこと。実機ではPicossci用UF2を書き込み、混合入力とCtrl+Alt+WからのWeb設定を確認する。
+
 ## Windows NCM コード10の修正 (2026-10-19)
 
 接続中の `NXIC NXIC Network` (`2E8A:10C0`) を読み取り確認し、Microsoft `usbncm.inf`、ドライバー `10.0.26100.9711` でProblemCode 10、ProblemStatus `0xC0000483` を確認しました。

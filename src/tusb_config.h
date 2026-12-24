@@ -8,7 +8,7 @@ extern "C" {
 //--------------------------------------------------------------------
 // Root hub ports
 //   RHPort0 : native USB  (USB-C)  -> Switch dock (device: Pro Controller)
-//   RHPort1 : PIO-USB GP12/GP13 (USB-A) -> hub + keyboard/mouse (host)
+//   RHPort1 : PIO-USB on board-specific pins (USB-A) -> hub + HID inputs
 //--------------------------------------------------------------------
 #define BOARD_TUD_RHPORT      0
 #define BOARD_TUH_RHPORT      1

@@ -43,3 +43,7 @@ foreach(variant IN ITEMS ncm ncm_before)
     add_test(NAME ${variant} COMMAND ${variant})
 endforeach()
 target_compile_definitions(ncm_before PRIVATE TEST_NCM_BEFORE_FIX)
+
+add_executable(picossci_led test_picossci_led.c ${NXIC_SRC}/status_led.c)
+target_compile_definitions(picossci_led PRIVATE SWITCHSCIENCE_PICOSSCI_USB_HOST=1 PICO_RP2040=1)
+add_test(NAME picossci_led COMMAND picossci_led)
